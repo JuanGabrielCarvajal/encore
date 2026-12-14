@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""End-to-end tests: run `encore daemon` on a private D-Bus session bus."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+from encore import DBUS_NAME  # noqa: E402
+from encore.client import Client, ServiceError  # noqa: E402
+
+SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+
+
+@unittest.skipUnless(shutil.which("dbus-daemon"), "dbus-daemon not installed")
+class ServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        Gio.TestDBus.unset()
+        cls.bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
+        cls.bus.up()
+        cls.address = cls.bus.get_bus_address()
+
+        cls.env = {
+            **os.environ,
+            "DBUS_SESSION_BUS_ADDRESS": cls.address,
+            "PYTHONPATH": str(SRC_DIR),
+            "XDG_CONFIG_HOME": cls.tmp.name,
+            "XDG_DATA_HOME": cls.tmp.name,
+        }
+        cls.daemon = subprocess.Popen(
+            [sys.executable, "-m", "encore", "daemon",
+             "--db", str(Path(cls.tmp.name) / "history.db")],
+            env=cls.env,
+        )
+        cls.conn = Gio.DBusConnection.new_for_address_sync(
+            cls.address,
+            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+            None, None,
+        )
+        cls._wait_for_name()
+        cls.client = Client(cls.conn)
+
+    @classmethod
+    def _wait_for_name(cls):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            reply = cls.conn.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                "org.freedesktop.DBus", "NameHasOwner",
+                GLib.Variant("(s)", (DBUS_NAME,)), GLib.VariantType("(b)"),
+                Gio.DBusCallFlags.NONE, -1, None,
+            )
+            if reply.unpack()[0]:
+                return
+            if cls.daemon.poll() is not None:
+                raise RuntimeError("encore daemon exited early")
+            time.sleep(0.05)
+        raise TimeoutError("encore daemon did not appear on the bus")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.daemon.terminate()
+        cls.daemon.wait(timeout=10)
+        cls.conn.close_sync(None)
+        cls.bus.down()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.client.clear(keep_pinned=False)
+
+    def cli(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "encore", *args],
+            env=self.env, input=stdin, capture_output=True, text=True, timeout=10,
+        )
+
+    def test_version(self):
+        from encore import VERSION
+        self.assertEqual(self.client.version(), VERSION)
+
+    def test_add_list_search(self):
+        a = self.client.add_text("hola mundo")
+        b = self.client.add_text("adiós")
+        self.assertEqual([e.id for e in self.client.list()], [b, a])
+        self.assertEqual([e.id for e in self.client.search("adios")], [b])
+        entry = self.client.list()[0]
+        self.assertEqual((entry.kind, entry.preview, entry.group_id), ("text", "adiós", None))
+
+    def test_binary_content(self):
+        data = b"\x89PNG\r\n\x1a\n\x00\xff" * 100
+        item = self.client.add("image", "", data, "image/png")
+        self.assertEqual(self.client.get_content(item), ("", data, "image/png"))
+
+    def test_pin_and_clear(self):
+        a = self.client.add_text("keep")
+        self.client.add_text("drop")
+        self.assertTrue(self.client.set_pinned(a, True))
+        self.assertEqual(self.client.clear(), 1)
+        self.assertEqual([e.id for e in self.client.list()], [a])
+
+    def test_groups(self):
+        g = self.client.create_group("Snippets")
+        item = self.client.add_text("for the group")
+        self.assertTrue(self.client.set_group(item, g))
+        self.assertEqual([e.id for e in self.client.list(group_id=g)], [item])
+        self.assertIn((g, "Snippets"), self.client.list_groups())
+        self.assertTrue(self.client.delete_group(g))
+
+    def test_invalid_args_report_errors(self):
+        with self.assertRaises(ServiceError):
+            self.client.add_text("")
+        with self.assertRaises(ServiceError):
+            self.client.get_content(424242)
+
+    def test_changed_signal(self):
+        received = []
+        sub = self.conn.signal_subscribe(
+            DBUS_NAME, None, "Changed", None, None, Gio.DBusSignalFlags.NONE,
+            lambda *args: received.append(args),
+        )
+        try:
+            self.client.add_text("signal me")
+            ctx = GLib.MainContext.default()
+            deadline = time.monotonic() + 5
+            while not received and time.monotonic() < deadline:
+                ctx.iteration(False)
+                time.sleep(0.01)
+            self.assertTrue(received)
+        finally:
+            self.conn.signal_unsubscribe(sub)
+
+    def test_cli_roundtrip(self):
+        added = self.cli("add", stdin="desde la terminal\nlínea 2")
+        self.assertEqual(added.returncode, 0, added.stderr)
+        item_id = added.stdout.strip()
+
+        listed = self.cli("list")
+        self.assertIn("desde la terminal línea 2", listed.stdout)
+
+        shown = self.cli("show", item_id)
+        self.assertEqual(shown.stdout, "desde la terminal\nlínea 2")
+
+        self.assertEqual(self.cli("pin", item_id).returncode, 0)
+        self.assertRegex(self.cli("search", "terminal").stdout, r"^\s*\d+ \* ")
+        self.assertEqual(self.cli("delete", "999999").returncode, 1)
+        self.assertEqual(self.cli("delete", item_id).returncode, 0)
+
+    def test_cli_without_service(self):
+        env = {**self.env, "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent/bus"}
+        result = subprocess.run(
+            [sys.executable, "-m", "encore", "list"],
+            env=env, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("encore daemon", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
