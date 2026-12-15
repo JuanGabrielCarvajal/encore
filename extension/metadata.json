@@ -1,0 +1,8 @@
+{
+  "uuid": "encore@juangabrielcarvajal.github.io",
+  "name": "Encore",
+  "description": "Captures clipboard history for the Encore clipboard manager. Requires the Encore application.",
+  "shell-version": ["50"],
+  "url": "https://github.com/JuanGabrielCarvajal/encore",
+  "version-name": "0.1.0"
+}

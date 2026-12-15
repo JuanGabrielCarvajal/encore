@@ -8,9 +8,9 @@ feature set is modeled on [Ditto](https://ditto-cp.sourceforge.io/) for Windows.
 
 ## Status
 
-Encore is in early development (version 0.1). The history service and the
-command-line client are functional. The GNOME Shell extension and the popup
-window are under development. See the [roadmap](docs/ROADMAP.md).
+Encore is in early development (version 0.1). The history service, the
+command-line client and clipboard capture through the GNOME Shell extension are
+functional. The popup window is under development. See the [roadmap](docs/ROADMAP.md).
 
 ## Design
 
@@ -36,6 +36,8 @@ Implemented:
 - Retention limits by item count and age.
 - History database readable only by the owning user.
 - Command-line client.
+- Automatic capture through a GNOME Shell extension, excluding content marked
+  as sensitive by password managers.
 
 Planned: popup window with keyboard navigation, paste into the active
 application, quick paste shortcuts, plain-text paste, image previews, excluded
@@ -61,7 +63,16 @@ python3 -m encore search exam
 python3 -m encore --help
 ```
 
-Running the tests:
+Installing a development build for the current user (command launcher, D-Bus
+activation and GNOME Shell extension). A new session is required to load the
+extension:
+
+```bash
+tools/dev-install.sh
+tools/dev-install.sh uninstall
+```
+
+Running the tests (the extension tests require `gjs`):
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v

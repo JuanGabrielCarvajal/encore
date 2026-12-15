@@ -25,7 +25,7 @@ D-Bus name: `io.github.JuanGabrielCarvajal.Encore`. Interface:
 |---|---|
 | Phase 0: Project setup | Done |
 | Phase 1: History service | Done |
-| Phase 2: Clipboard capture | Planned for 0.x |
+| Phase 2: Clipboard capture | Done |
 | Phase 3: Popup window (first usable release) | Planned for 0.x |
 | Phase 4: Feature completion | Planned for 1.0 |
 | Phase 5: Distribution | Planned for 1.0 |
@@ -48,12 +48,14 @@ D-Bus name: `io.github.JuanGabrielCarvajal.Encore`. Interface:
 - Command-line client.
 - Unit and end-to-end tests.
 
-### Phase 2: Clipboard capture
+### Phase 2: Clipboard capture (done)
 
-- GNOME Shell extension (GNOME 46 and later) that sends clipboard changes to the service.
-- Text support first, followed by images and file lists.
-- Excluded applications and a pause option. *(1.0)*
-- Respect for content marked as sensitive by password managers. *(1.0)*
+- GNOME Shell extension that sends clipboard changes to the service. Implemented
+  for GNOME 50; support for earlier versions pending verification.
+- Capture of text, HTML, images and file lists. Implemented.
+- Content marked as sensitive by password managers is not captured. Implemented.
+- On-demand start of the service through D-Bus activation. Implemented.
+- Excluded applications and a pause option. Deferred to 1.0.
 
 ### Phase 3: Popup window
 

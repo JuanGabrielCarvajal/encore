@@ -10,8 +10,9 @@ para Windows.
 ## Estado
 
 Encore se encuentra en una fase inicial de desarrollo (versión 0.1). El servicio
-de historial y el cliente de línea de comandos son funcionales. La extensión de
-GNOME Shell y la ventana emergente están en desarrollo. Consulte la
+de historial, el cliente de línea de comandos y la captura del portapapeles
+mediante la extensión de GNOME Shell son funcionales. La ventana emergente está
+en desarrollo. Consulte la
 [hoja de ruta](docs/ROADMAP.md), disponible en inglés.
 
 ## Desarrollo
@@ -33,7 +34,16 @@ python3 -m encore list
 python3 -m encore search ejem
 ```
 
-Ejecución de las pruebas:
+Instalación de una versión de desarrollo para el usuario actual (lanzador del
+comando, activación por D-Bus y extensión de GNOME Shell). Es necesario iniciar
+una nueva sesión para cargar la extensión:
+
+```bash
+tools/dev-install.sh
+tools/dev-install.sh uninstall
+```
+
+Ejecución de las pruebas (las de la extensión requieren `gjs`):
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
