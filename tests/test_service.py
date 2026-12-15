@@ -98,6 +98,13 @@ class ServiceTests(unittest.TestCase):
         entry = self.client.list()[0]
         self.assertEqual((entry.kind, entry.preview, entry.group_id), ("text", "adiós", None))
 
+    def test_get_entry(self):
+        item = self.client.add_text("single entry")
+        entry = self.client.get(item)
+        self.assertEqual((entry.id, entry.kind, entry.preview), (item, "text", "single entry"))
+        with self.assertRaises(ServiceError):
+            self.client.get(424242)
+
     def test_binary_content(self):
         data = b"\x89PNG\r\n\x1a\n\x00\xff" * 100
         item = self.client.add("image", "", data, "image/png")

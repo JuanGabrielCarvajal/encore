@@ -10,10 +10,35 @@ para Windows.
 ## Estado
 
 Encore se encuentra en una fase inicial de desarrollo (versión 0.1). El servicio
-de historial, el cliente de línea de comandos y la captura del portapapeles
-mediante la extensión de GNOME Shell son funcionales. La ventana emergente está
-en desarrollo. Consulte la
+de historial, el cliente de línea de comandos, la captura del portapapeles y la
+ventana emergente son funcionales. Consulte la
 [hoja de ruta](docs/ROADMAP.md), disponible en inglés.
+
+## Uso
+
+Pulse Ctrl+Shift+V para abrir la ventana emergente. Escriba para filtrar el
+historial.
+
+| Tecla | Acción |
+|---|---|
+| Flechas, Re Pág, Av Pág | Seleccionar un elemento |
+| Intro, o un clic | Pegar el elemento seleccionado |
+| Mayús+Intro | Pegar como texto sin formato |
+| Ctrl+P | Fijar o soltar el elemento seleccionado |
+| Mayús+Supr | Eliminar el elemento seleccionado |
+| Esc | Cerrar la ventana |
+
+Los elementos se pegan con Mayús+Insert. Por ahora, los elementos HTML se pegan
+como texto. En las terminales, donde Ctrl+Shift+V
+es el atajo habitual para pegar, Mayús+Insert también pega.
+
+Mientras no exista la ventana de preferencias, el atajo puede cambiarse desde
+una terminal, por ejemplo a Super+V:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/encore@juangabrielcarvajal.github.io/schemas \
+    set org.gnome.shell.extensions.encore toggle-popup "['<Super>v']"
+```
 
 ## Desarrollo
 

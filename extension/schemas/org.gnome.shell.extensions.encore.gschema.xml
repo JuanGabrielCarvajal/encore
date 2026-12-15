@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="encore">
+  <schema id="org.gnome.shell.extensions.encore" path="/org/gnome/shell/extensions/encore/">
+    <key name="toggle-popup" type="as">
+      <default><![CDATA[['<Control><Shift>v']]]></default>
+      <summary>Open or close the Encore popup</summary>
+      <description>Keyboard shortcut that opens the clipboard history popup, or closes it when it is open.</description>
+    </key>
+  </schema>
+</schemalist>

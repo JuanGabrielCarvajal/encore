@@ -57,6 +57,10 @@ INTERFACE_XML = f"""
       <arg direction="in" name="limit" type="u"/>
       <arg direction="out" name="items" type="a{ITEM_SIGNATURE}"/>
     </method>
+    <method name="Get">
+      <arg direction="in" name="id" type="x"/>
+      <arg direction="out" name="item" type="{ITEM_SIGNATURE}"/>
+    </method>
     <method name="GetContent">
       <arg direction="in" name="id" type="x"/>
       <arg direction="out" name="text" type="s"/>
@@ -113,7 +117,7 @@ INTERFACE_XML = f"""
 </node>
 """
 
-_READ_ONLY = {"List", "Search", "GetContent", "ListGroups"}
+_READ_ONLY = {"Get", "List", "Search", "GetContent", "ListGroups"}
 
 
 class InvalidArgs(Exception):
@@ -149,6 +153,7 @@ class HistoryService:
             "Add": self._add,
             "List": self._list,
             "Search": self._search,
+            "Get": self._get,
             "GetContent": self._get_content,
             "Touch": lambda p: self._bool(self.storage.touch(p[0])),
             "SetPinned": lambda p: self._bool(self.storage.set_pinned(p[0], p[1])),
@@ -244,6 +249,13 @@ class HistoryService:
         query, group_id, limit = params.unpack()
         items = self.storage.search(query, group_id=_group_arg(group_id), limit=limit)
         return GLib.Variant(f"(a{ITEM_SIGNATURE})", ([_item_tuple(i) for i in items],))
+
+    def _get(self, params: GLib.Variant) -> GLib.Variant:
+        (item_id,) = params.unpack()
+        item = self.storage.get(item_id)
+        if item is None:
+            raise InvalidArgs(f"no item with id {item_id}")
+        return GLib.Variant(f"({ITEM_SIGNATURE})", (_item_tuple(item),))
 
     def _get_content(self, params: GLib.Variant) -> GLib.Variant:
         (item_id,) = params.unpack()

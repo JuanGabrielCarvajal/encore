@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Installs or removes a development build of Encore for the current user:
-# an "encore" launcher that runs the source tree, the D-Bus activation file
-# and the GNOME Shell extension.
+# an "encore" launcher that runs the source tree, the D-Bus activation files
+# of the history service and the popup application, and the GNOME Shell
+# extension. Running Encore processes are stopped so that the new code is used.
 #
 # Usage: tools/dev-install.sh [install|uninstall]
 
@@ -15,7 +16,12 @@ DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_ID="io.github.JuanGabrielCarvajal.Encore"
 UUID="encore@juangabrielcarvajal.github.io"
 LAUNCHER="$BIN_DIR/encore"
-DBUS_SERVICE="$DATA_DIR/dbus-1/services/$APP_ID.service"
+DBUS_DIR="$DATA_DIR/dbus-1/services"
+DBUS_FILES=("$APP_ID.service" "$APP_ID.Service.service")
+
+stop_running() {
+    pkill -f "python3 -m encore (daemon|popup)" 2> /dev/null || true
+}
 
 reload_dbus() {
     gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
@@ -37,7 +43,8 @@ EOF
 }
 
 install() {
-    mkdir -p "$BIN_DIR" "$(dirname "$DBUS_SERVICE")"
+    mkdir -p "$BIN_DIR" "$DBUS_DIR"
+    stop_running
 
     cat > "$LAUNCHER" <<EOF
 #!/bin/sh
@@ -45,19 +52,24 @@ PYTHONPATH="$ROOT/src\${PYTHONPATH:+:\$PYTHONPATH}" exec /usr/bin/python3 -m enc
 EOF
     chmod 755 "$LAUNCHER"
 
-    sed "s|@bindir@|$BIN_DIR|g" "$ROOT/data/$APP_ID.service.in" > "$DBUS_SERVICE"
+    for file in "${DBUS_FILES[@]}"; do
+        sed "s|@bindir@|$BIN_DIR|g" "$ROOT/data/$file.in" > "$DBUS_DIR/$file"
+    done
     reload_dbus
 
     local tmp
     tmp="$(mktemp -d)"
     gnome-extensions pack "$ROOT/extension" --extra-source=clipboard.js --force --out-dir="$tmp"
     gnome-extensions install --force "$tmp/$UUID.shell-extension.zip"
+    glib-compile-schemas "$DATA_DIR/gnome-shell/extensions/$UUID/schemas"
     rm -rf "$tmp"
     enable_extension
 
     echo "Installed:"
     echo "  launcher   $LAUNCHER"
-    echo "  D-Bus      $DBUS_SERVICE"
+    for file in "${DBUS_FILES[@]}"; do
+        echo "  D-Bus      $DBUS_DIR/$file"
+    done
     echo "  extension  $UUID"
     echo
     echo "Log out and log back in to load the extension, then verify with:"
@@ -68,7 +80,11 @@ EOF
 uninstall() {
     gnome-extensions disable "$UUID" 2> /dev/null || true
     gnome-extensions uninstall "$UUID" 2> /dev/null || true
-    rm -f "$LAUNCHER" "$DBUS_SERVICE"
+    stop_running
+    rm -f "$LAUNCHER"
+    for file in "${DBUS_FILES[@]}"; do
+        rm -f "$DBUS_DIR/$file"
+    done
     reload_dbus
     echo "Removed the development build. The history database was kept."
 }

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Command-line interface: `encore daemon` runs the service, the other
-subcommands talk to it over D-Bus."""
+"""Command-line interface.
+
+``encore daemon`` runs the history service, ``encore popup`` runs the popup
+window application, and the other subcommands talk to the service over D-Bus.
+"""
 
 from __future__ import annotations
 
@@ -24,6 +27,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("daemon", help=_("run the background service"))
     p.add_argument("--db", type=Path, help=_("history database path"))
     p.add_argument("-v", "--verbose", action="store_true", help=_("verbose logging"))
+
+    sub.add_parser(
+        "popup",
+        help=_("run the popup window application (accepts GApplication options)"),
+    )
 
     p = sub.add_parser("add", help=_("add text to the history (reads stdin if omitted)"))
     p.add_argument("text", nargs="?")
@@ -71,6 +79,13 @@ def _print_entries(entries) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point of the ``encore`` command. Returns the process exit code."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "popup":
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+        from .ui.application import run as run_popup
+
+        return run_popup(["encore", *argv[1:]])
+
     args = _build_parser().parse_args(argv)
 
     if args.command == "daemon":

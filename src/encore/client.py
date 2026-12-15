@@ -50,7 +50,10 @@ def _entry(values: tuple) -> Entry:
 
 
 class Client:
-    """Blocking client for the history service on the session bus."""
+    """Blocking client for the history service on the session bus.
+
+    Calls start the service through D-Bus activation when it is not running.
+    """
 
     def __init__(self, connection: Gio.DBusConnection | None = None) -> None:
         try:
@@ -63,7 +66,7 @@ class Client:
         try:
             result = self._conn.call_sync(
                 DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, method, params,
-                GLib.VariantType(reply), Gio.DBusCallFlags.NO_AUTO_START,
+                GLib.VariantType(reply), Gio.DBusCallFlags.NONE,
                 _TIMEOUT_MS, None,
             )
         except GLib.Error as exc:
@@ -101,6 +104,10 @@ class Client:
             f"(a{ITEM_SIGNATURE})",
         )
         return [_entry(v) for v in result.unpack()[0]]
+
+    def get(self, item_id: int) -> Entry:
+        result = self._call("Get", "(x)", (item_id,), f"({ITEM_SIGNATURE})")
+        return _entry(result.unpack()[0])
 
     def get_content(self, item_id: int) -> tuple[str, bytes, str]:
         result = self._call("GetContent", "(x)", (item_id,), "(says)")
@@ -144,7 +151,7 @@ class Client:
         result = self._conn.call_sync(
             DBUS_NAME, DBUS_PATH, "org.freedesktop.DBus.Properties", "Get",
             GLib.Variant("(ss)", (DBUS_INTERFACE, "Version")),
-            GLib.VariantType("(v)"), Gio.DBusCallFlags.NO_AUTO_START,
+            GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE,
             _TIMEOUT_MS, None,
         )
         return result.unpack()[0]

@@ -16,8 +16,13 @@ The extension is required because Wayland only permits the compositor to read
 the clipboard in the background, register global shortcuts and send input to
 other windows.
 
-D-Bus name: `io.github.JuanGabrielCarvajal.Encore`. Interface:
-`io.github.JuanGabrielCarvajal.Encore.History`.
+D-Bus names:
+
+| Name | Owner | Object path and interface |
+|---|---|---|
+| `io.github.JuanGabrielCarvajal.Encore.Service` | History service | `/io/github/JuanGabrielCarvajal/Encore/History`, `io.github.JuanGabrielCarvajal.Encore.History` |
+| `io.github.JuanGabrielCarvajal.Encore` | Popup application (GApplication) | `/io/github/JuanGabrielCarvajal/Encore`, `org.freedesktop.Application` |
+| `org.gnome.Shell` | GNOME Shell extension | `/io/github/JuanGabrielCarvajal/Encore/Shell`, `io.github.JuanGabrielCarvajal.Encore.Shell` |
 
 ## Milestones
 
@@ -26,7 +31,7 @@ D-Bus name: `io.github.JuanGabrielCarvajal.Encore`. Interface:
 | Phase 0: Project setup | Done |
 | Phase 1: History service | Done |
 | Phase 2: Clipboard capture | Done |
-| Phase 3: Popup window (first usable release) | Planned for 0.x |
+| Phase 3: Popup window (first usable release) | Done |
 | Phase 4: Feature completion | Planned for 1.0 |
 | Phase 5: Distribution | Planned for 1.0 |
 | Later | Not scheduled |
@@ -57,21 +62,35 @@ D-Bus name: `io.github.JuanGabrielCarvajal.Encore`. Interface:
 - On-demand start of the service through D-Bus activation. Implemented.
 - Excluded applications and a pause option. Deferred to 1.0.
 
-### Phase 3: Popup window
+### Phase 3: Popup window (done)
 
-- Global keyboard shortcut to open the popup.
+- Global keyboard shortcut to open the popup, Ctrl+Shift+V by default, stored in
+  the extension's GSettings so that it can be changed without restarting the session.
+  Implemented.
+- Popup placed next to the pointer and focused by the extension. Implemented.
 - Incremental search; navigation with arrow keys, Enter to paste, Escape to close.
-- Paste into the previously focused application.
-- Pin and delete entries from the popup; paste as plain text.
-- Automatic start with the user session (systemd user service).
+  Implemented.
+- Paste into the previously focused application, simulated with Shift+Insert, which
+  terminals also accept and which does not trigger the default shortcut. Implemented.
+- Pin and delete entries from the popup; paste as plain text. Implemented.
+- The extension owns the clipboard while pasting, so that the content remains
+  available after the popup hides. HTML entries are pasted as text, because a
+  GNOME Shell clipboard source offers a single format. Implemented.
+- On-demand start of the service and the popup through D-Bus activation; the popup
+  application stays resident after its first use. Implemented.
+- Start with the user session and restart after failures (systemd user service).
+  Deferred to packaging in phase 5.
 
 ### Phase 4: Feature completion
 
+- Paste HTML entries with their formatting, through a clipboard source in the
+  extension that offers several formats.
 - Image thumbnails and a preview pane.
 - Group management, entry editing and notes in the user interface.
 - Quick paste with Ctrl+1 through Ctrl+9.
 - Text transformations: upper case, lower case, trimming.
-- Preferences window: limits, shortcut, excluded applications.
+- Preferences window: limits, keyboard shortcut (with a shortcut recorder),
+  excluded applications.
 - Translations through gettext, starting with Spanish.
 - Meson build, AppStream metadata, desktop entry and icon.
 

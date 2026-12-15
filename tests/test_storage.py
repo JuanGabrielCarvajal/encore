@@ -46,6 +46,11 @@ class AddAndListTests(StorageTestCase):
         self.assertEqual(item.use_count, 2)
         self.assertEqual(item.source_app, "gedit")
 
+    def test_duplicate_without_source_keeps_previous_source(self):
+        a = self.db.add(Kind.TEXT, "hello", source_app="gedit")
+        self.db.add(Kind.TEXT, "hello")
+        self.assertEqual(self.db.get(a).source_app, "gedit")
+
     def test_same_text_different_kind_is_distinct(self):
         a = self.db.add(Kind.TEXT, "<b>x</b>")
         b = self.db.add(Kind.HTML, "<b>x</b>")

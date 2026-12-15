@@ -6,7 +6,7 @@
 
 import System from 'system';
 
-import {classify, parseFileList} from '../../extension/clipboard.js';
+import {classify, parseFileList, pasteFormat} from '../../extension/clipboard.js';
 
 let failures = 0;
 
@@ -43,6 +43,15 @@ check('uri list', parseFileList('# comment\r\nfile:///a.txt\r\nfile:///b%20c.txt
 check('gnome copied files', parseFileList('copy\nfile:///a.txt\nfile:///b.txt', 'x-special/gnome-copied-files'),
     'file:///a.txt\nfile:///b.txt');
 check('empty list', parseFileList('', 'text/uri-list'), '');
+
+check('paste text', pasteFormat('text', 'hola', 'text/plain', false), {text: 'hola'});
+check('paste html as text', pasteFormat('html', 'bold', 'text/html', false), {text: 'bold'});
+check('paste empty text', pasteFormat('text', '', 'text/plain', false), null);
+check('paste image', pasteFormat('image', '', 'image/png', false), {mime: 'image/png'});
+check('paste image as plain text', pasteFormat('image', '', 'image/png', true), null);
+check('paste files', pasteFormat('files', 'file:///a\nfile:///b', 'text/uri-list', false), {mime: 'text/uri-list'});
+check('paste files as plain text', pasteFormat('files', 'file:///a\nfile:///b', 'text/uri-list', true),
+    {text: 'file:///a\nfile:///b'});
 
 if (failures > 0) {
     print(`${failures} test(s) failed`);

@@ -210,7 +210,8 @@ class Storage:
         """Store clipboard content and return its item id.
 
         If identical content already exists, that item is moved to the top and
-        its id is returned.
+        its id is returned. Its source application is updated unless
+        ``source_app`` is empty.
         """
         kind = Kind(kind)
         data = data or None
@@ -234,7 +235,7 @@ class Storage:
             if row is not None:
                 self._db.execute(
                     "UPDATE items SET last_used_at = ?, use_count = use_count + 1,"
-                    " source_app = ? WHERE id = ?",
+                    " source_app = COALESCE(NULLIF(?, ''), source_app) WHERE id = ?",
                     (now, source_app, row["id"]),
                 )
                 return row["id"]

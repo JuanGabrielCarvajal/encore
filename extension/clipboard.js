@@ -71,3 +71,31 @@ export function parseFileList(raw, mime) {
         lines = lines.filter(line => !line.startsWith('#'));
     return lines.filter(line => line.length > 0).join('\n');
 }
+
+/**
+ * Decide how a history entry is placed on the clipboard when it is pasted.
+ *
+ * GNOME Shell offers a single representation per clipboard owner, so HTML
+ * entries are pasted as their text.
+ *
+ * @param {string} kind Entry kind: "text", "html", "image" or "files".
+ * @param {string} text Text of the entry; for "files", newline-separated URIs.
+ * @param {string} mime Mime type of the binary content of the entry.
+ * @param {boolean} plain Whether only plain text is wanted.
+ * @returns {{text: string}|{mime: string}|null} Either the text to set, or the
+ *     mime type under which the binary content (or, for files, the URI list)
+ *     is set. Null if the entry cannot be pasted in the requested form.
+ */
+export function pasteFormat(kind, text, mime, plain) {
+    if (kind === 'image')
+        return plain ? null : {mime: mime || 'image/png'};
+
+    if (kind === 'files') {
+        const uris = text.split('\n').filter(line => line.trim().length > 0);
+        if (uris.length === 0)
+            return null;
+        return plain ? {text: uris.join('\n')} : {mime: 'text/uri-list'};
+    }
+
+    return text ? {text} : null;
+}

@@ -9,8 +9,7 @@ feature set is modeled on [Ditto](https://ditto-cp.sourceforge.io/) for Windows.
 ## Status
 
 Encore is in early development (version 0.1). The history service, the
-command-line client and clipboard capture through the GNOME Shell extension are
-functional. The popup window is under development. See the [roadmap](docs/ROADMAP.md).
+command-line client, clipboard capture and the popup window are functional. See the [roadmap](docs/ROADMAP.md).
 
 ## Design
 
@@ -39,9 +38,35 @@ Implemented:
 - Automatic capture through a GNOME Shell extension, excluding content marked
   as sensitive by password managers.
 
-Planned: popup window with keyboard navigation, paste into the active
-application, quick paste shortcuts, plain-text paste, image previews, excluded
+- Popup window opened with Ctrl+Shift+V, with incremental search, keyboard
+  navigation and paste into the previously focused application.
+
+Planned: quick paste shortcuts, image previews, group management, excluded
 applications and a preferences window.
+
+## Usage
+
+Press Ctrl+Shift+V to open the popup. Type to filter the history.
+
+| Key | Action |
+|---|---|
+| Up, Down, Page Up, Page Down | Select an entry |
+| Enter, or a click | Paste the selected entry |
+| Shift+Enter | Paste as plain text |
+| Ctrl+P | Pin or unpin the selected entry |
+| Shift+Delete | Delete the selected entry |
+| Escape | Close the popup |
+
+Entries are pasted with Shift+Insert. HTML entries are currently pasted as text. In terminals, where Ctrl+Shift+V is the
+usual paste shortcut, Shift+Insert pastes as well.
+
+Until the preferences window is available, the shortcut can be changed from
+a terminal, for example to Super+V:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/encore@juangabrielcarvajal.github.io/schemas \
+    set org.gnome.shell.extensions.encore toggle-popup "['<Super>v']"
+```
 
 ## Development
 
