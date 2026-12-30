@@ -157,9 +157,9 @@ class PopupWindow(Adw.ApplicationWindow):
         self.connect("notify::is-active", self._on_active_changed)
 
     def prepare(self) -> None:
-        """Reset the search and reload the history before the window is shown."""
+        """Reset the search and reload the history, selecting the most recent entry."""
         self._search.set_text("")
-        self.refresh()
+        self.refresh(keep_selection=False)
         self._search.grab_focus()
 
     def open_preferences(self) -> None:
@@ -167,9 +167,13 @@ class PopupWindow(Adw.ApplicationWindow):
         if self.get_visible_dialog() is None:
             PreferencesDialog(self._client, self._shell).present(self)
 
-    def refresh(self) -> None:
-        """Reload the list, keeping the selected entry selected when possible."""
-        selected = self._selected_entry()
+    def refresh(self, *, keep_selection: bool = True) -> None:
+        """Reload the list.
+
+        When keep_selection is true, the selected entry stays selected if it is
+        still listed; otherwise the first entry is selected.
+        """
+        selected = self._selected_entry() if keep_selection else None
         query = self._search.get_text().strip()
         try:
             if query:
