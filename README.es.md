@@ -25,14 +25,20 @@ historial.
 | Intro, o un clic | Pegar el elemento seleccionado |
 | Ctrl+1 a Ctrl+9 | Pegar el elemento con ese número |
 | Mayús+Intro | Pegar como texto sin formato |
+| F3 | Mostrar u ocultar el panel de vista previa |
 | Ctrl+P | Fijar o soltar el elemento seleccionado |
 | Mayús+Supr | Eliminar el elemento seleccionado |
 | Ctrl+, | Abrir las preferencias |
 | Esc | Cerrar la ventana |
 
 Los elementos se pegan con Mayús+Insert. Por ahora, los elementos HTML se pegan
-como texto. En las terminales, donde Ctrl+Shift+V
-es el atajo habitual para pegar, Mayús+Insert también pega.
+como texto. En las terminales, donde Ctrl+Shift+V es el atajo habitual para
+pegar, Mayús+Insert también pega.
+
+El panel de vista previa muestra el texto completo del elemento seleccionado,
+la imagen a mayor tamaño o las rutas de los archivos copiados. Se abre con F3 o
+con el botón junto al campo de búsqueda, y permanece abierto la próxima vez que
+se muestre la ventana.
 
 Las preferencias, que se abren con el botón junto al campo de búsqueda, con
 Ctrl+, o con `encore preferences`, permiten configurar el atajo de teclado, los
@@ -40,11 +46,11 @@ límites del historial y las aplicaciones cuyo contenido copiado no se guarda.
 
 ## Desarrollo
 
-Requisitos: Python 3.11 o posterior, PyGObject y SQLite 3.34 o posterior con
-FTS5. En Ubuntu:
+Requisitos: Python 3.11 o posterior, PyGObject, GTK 4, libadwaita 1.5 o
+posterior, GdkPixbuf y SQLite 3.34 o posterior con FTS5. En Ubuntu:
 
 ```bash
-sudo apt install python3-gi
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0
 ```
 
 Ejecución desde el código fuente:

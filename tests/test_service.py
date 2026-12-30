@@ -22,6 +22,13 @@ from encore.client import Client, ServiceError  # noqa: E402
 SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 
 
+def png_size(data: bytes) -> tuple[int, int]:
+    """Return the width and height recorded in the header of a PNG image."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG image")
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
 @unittest.skipUnless(shutil.which("dbus-daemon"), "dbus-daemon not installed")
 class ServiceTests(unittest.TestCase):
     @classmethod
@@ -110,6 +117,50 @@ class ServiceTests(unittest.TestCase):
         data = b"\x89PNG\r\n\x1a\n\x00\xff" * 100
         item = self.client.add("image", "", data, "image/png")
         self.assertEqual(self.client.get_content(item), ("", data, "image/png"))
+
+    def test_thumbnail(self):
+        from encore.thumbnails import THUMBNAIL_SIZE
+        from test_thumbnails import png_image
+
+        item = self.client.add("image", "", png_image(400, 200), "image/png")
+        received = []
+        self.client.get_thumbnail_async(item, received.append)
+        self.wait_for(received)
+        texture = png_size(received[0])
+        self.assertEqual(texture, (THUMBNAIL_SIZE, THUMBNAIL_SIZE // 2))
+
+    def test_thumbnail_of_other_entries_is_empty(self):
+        text = self.client.add_text("not an image")
+        broken = self.client.add("image", "", b"not a picture", "image/png")
+        received = []
+        self.client.get_thumbnail_async(text, received.append)
+        self.client.get_thumbnail_async(broken, received.append)
+        self.client.get_thumbnail_async(424242, received.append)
+        self.wait_for(received, count=3)
+        self.assertEqual(received, [b"", b"", None])
+
+    def test_get_content_async(self):
+        item = self.client.add_text("asynchronous")
+        received = []
+        self.client.get_content_async(item, received.append)
+        self.wait_for(received)
+        self.assertEqual(received, [("asynchronous", b"", "text/plain")])
+
+    def test_show_preview_setting(self):
+        self.assertIs(self.client.get_settings()["show_preview"], False)
+        try:
+            self.client.set_settings(show_preview=True)
+            self.assertIs(self.client.get_settings()["show_preview"], True)
+        finally:
+            self.client.set_settings(show_preview=False)
+
+    def wait_for(self, received: list, count: int = 1) -> None:
+        ctx = GLib.MainContext.default()
+        deadline = time.monotonic() + 5
+        while len(received) < count and time.monotonic() < deadline:
+            ctx.iteration(False)
+            time.sleep(0.01)
+        self.assertEqual(len(received), count)
 
     def test_pin_and_clear(self):
         a = self.client.add_text("keep")

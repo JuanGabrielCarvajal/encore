@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 
@@ -15,11 +16,19 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from .. import APP_NAME, _  # noqa: E402
 from ..client import Client, Entry, ServiceError, ServiceUnavailable, ShellClient  # noqa: E402
-from ..presentation import icon_name, subtitle, title  # noqa: E402
+from ..presentation import details, file_paths, icon_name, subtitle, title  # noqa: E402
 from .preferences import PreferencesDialog  # noqa: E402
+
+log = logging.getLogger(__name__)
 
 LIST_LIMIT = 200
 QUICK_PASTE_COUNT = 9
+WINDOW_WIDTH = 480
+WINDOW_HEIGHT = 560
+PREVIEW_HEIGHT = 240
+PREVIEW_MAX_CHARS = 20_000
+PREVIEW_DELAY_MS = 60
+THUMBNAIL_SIZE = 40
 
 _QUICK_PASTE_KEYS = {
     **{getattr(Gdk, f"KEY_{n}"): n for n in range(1, QUICK_PASTE_COUNT + 1)},
@@ -28,14 +37,25 @@ _QUICK_PASTE_KEYS = {
 
 _KEY_HINT = _(
     "Enter: paste · Ctrl+1–9: paste entry by number · Shift+Enter: paste as plain text · "
-    "Ctrl+P: pin · Shift+Delete: delete · Ctrl+,: preferences · Esc: close"
+    "F3: preview · Ctrl+P: pin · Shift+Delete: delete · Ctrl+,: preferences · Esc: close"
 )
+
+
+def _texture(data: bytes) -> Gdk.Texture | None:
+    """Decode image data into a texture, or return None if it cannot be decoded."""
+    if not data:
+        return None
+    try:
+        return Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
+    except GLib.Error:
+        return None
 
 
 class EntryRow(Gtk.ListBoxRow):
     """List row showing one history entry.
 
     The first rows show the number used to paste them with Ctrl and a digit.
+    Image entries show a thumbnail once it has been set with ``set_thumbnail``.
     """
 
     def __init__(self, entry: Entry, position: int, now_ms: int) -> None:
@@ -50,6 +70,12 @@ class EntryRow(Gtk.ListBoxRow):
 
         icon = Gtk.Image.new_from_icon_name(icon_name(entry.kind))
         icon.add_css_class("dim-label")
+        self._icon_slot = Gtk.Box(
+            width_request=THUMBNAIL_SIZE if entry.kind == "image" else -1,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+        )
+        self._icon_slot.append(icon)
 
         heading = Gtk.Label(
             label=title(entry.kind, entry.preview, entry.mime, entry.size),
@@ -70,13 +96,95 @@ class EntryRow(Gtk.ListBoxRow):
 
         box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
         box.append(number)
-        box.append(icon)
+        box.append(self._icon_slot)
         box.append(text)
         if entry.pinned:
             pin = Gtk.Image.new_from_icon_name("view-pin-symbolic")
             pin.set_tooltip_text(_("Pinned"))
             box.append(pin)
         self.set_child(box)
+
+    def set_thumbnail(self, texture: Gdk.Texture) -> None:
+        """Replace the kind icon with a thumbnail of the image."""
+        image = Gtk.Image(paintable=texture, pixel_size=THUMBNAIL_SIZE)
+        child = self._icon_slot.get_first_child()
+        if child is not None:
+            self._icon_slot.remove(child)
+        self._icon_slot.append(image)
+
+
+class PreviewPane(Gtk.Box):
+    """Shows the full content of one entry: text, an image or a list of files."""
+
+    def __init__(self) -> None:
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, height_request=PREVIEW_HEIGHT)
+        self._buffer = Gtk.TextBuffer()
+        text_view = Gtk.TextView(
+            buffer=self._buffer,
+            editable=False,
+            cursor_visible=False,
+            focusable=False,
+            wrap_mode=Gtk.WrapMode.WORD_CHAR,
+            monospace=True,
+            top_margin=6,
+            bottom_margin=6,
+            left_margin=12,
+            right_margin=12,
+        )
+        self._text_scroll = Gtk.ScrolledWindow(
+            vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, child=text_view,
+        )
+        self._picture = Gtk.Picture(
+            content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True, vexpand=True,
+            margin_top=6, margin_bottom=6, margin_start=12, margin_end=12,
+        )
+        self._message = Gtk.Label(vexpand=True, css_classes=["dim-label"])
+
+        self._stack = Gtk.Stack(vexpand=True)
+        self._stack.add_named(self._text_scroll, "text")
+        self._stack.add_named(self._picture, "image")
+        self._stack.add_named(self._message, "message")
+
+        self._details = Gtk.Label(
+            xalign=0,
+            ellipsize=Pango.EllipsizeMode.END,
+            css_classes=["dim-label", "caption"],
+            margin_top=4,
+            margin_start=12,
+            margin_end=12,
+        )
+        self.append(Gtk.Separator())
+        self.append(self._stack)
+        self.append(self._details)
+
+    def show_message(self, message: str) -> None:
+        """Replace the content with a short message, for example while loading."""
+        self._message.set_label(message)
+        self._details.set_label("")
+        self._stack.set_visible_child_name("message")
+
+    def show_content(self, entry: Entry, text: str, data: bytes) -> None:
+        """Display the full content of an entry."""
+        if entry.kind == "image":
+            texture = _texture(data)
+            if texture is None:
+                self.show_message(_("The image cannot be displayed."))
+                return
+            self._picture.set_paintable(texture)
+            self._stack.set_visible_child_name("image")
+            self._details.set_label(details(
+                entry.kind, entry.mime, entry.size,
+                width=texture.get_width(), height=texture.get_height(),
+            ))
+            return
+
+        shown = "\n".join(file_paths(text)) if entry.kind == "files" else text
+        if len(shown) > PREVIEW_MAX_CHARS:
+            shown = shown[:PREVIEW_MAX_CHARS] + "\n…"
+        self._buffer.set_text(shown)
+        self._text_scroll.get_vadjustment().set_value(0)
+        self._stack.set_visible_child_name("text")
+        self._details.set_label(details(entry.kind, entry.mime, entry.size, text=text))
 
 
 class PopupWindow(Adw.ApplicationWindow):
@@ -92,14 +200,20 @@ class PopupWindow(Adw.ApplicationWindow):
         super().__init__(
             application=application,
             title=APP_NAME,
-            default_width=480,
-            default_height=560,
+            default_width=WINDOW_WIDTH,
+            default_height=WINDOW_HEIGHT,
             hide_on_close=True,
         )
         self._client = client
         self._shell = shell
         self._on_paste = on_paste
         self._was_active = False
+        self._rows: dict[int, EntryRow] = {}
+        self._thumbnails: dict[int, Gdk.Texture | None] = {}
+        self._pending_thumbnails: set[int] = set()
+        self._preview_id: int | None = None
+        self._preview_serial = 0
+        self._preview_timeout = 0
 
         self._search = Gtk.SearchEntry(
             placeholder_text=_("Search clipboard history"),
@@ -111,6 +225,7 @@ class PopupWindow(Adw.ApplicationWindow):
         self._list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self._list.add_css_class("navigation-sidebar")
         self._list.connect("row-activated", self._on_row_activated)
+        self._list.connect("row-selected", lambda *_args: self._schedule_preview())
         self._scrolled = Gtk.ScrolledWindow(
             vexpand=True,
             hscrollbar_policy=Gtk.PolicyType.NEVER,
@@ -140,14 +255,27 @@ class PopupWindow(Adw.ApplicationWindow):
         )
         preferences.connect("clicked", lambda *_args: self.open_preferences())
 
+        self._preview_button = Gtk.ToggleButton(
+            icon_name="view-reveal-symbolic",
+            tooltip_text=_("Preview (F3)"),
+            css_classes=["flat"],
+        )
+        self._preview_toggled = self._preview_button.connect(
+            "toggled", lambda button: self._set_preview_visible(button.get_active(), save=True)
+        )
+        self._preview = PreviewPane()
+        self._preview.set_visible(False)
+
         search_bar = Gtk.Box(spacing=6, margin_top=12, margin_bottom=6, margin_start=12,
                              margin_end=12)
         search_bar.append(self._search)
+        search_bar.append(self._preview_button)
         search_bar.append(preferences)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.append(search_bar)
         content.append(self._stack)
+        content.append(self._preview)
         content.append(hint)
         self.set_content(content)
 
@@ -159,13 +287,39 @@ class PopupWindow(Adw.ApplicationWindow):
     def prepare(self) -> None:
         """Reset the search and reload the history, selecting the most recent entry."""
         self._search.set_text("")
+        self._load_preview_setting()
         self.refresh(keep_selection=False)
         self._search.grab_focus()
 
     def open_preferences(self) -> None:
         """Show the preferences dialog over the popup."""
         if self.get_visible_dialog() is None:
-            PreferencesDialog(self._client, self._shell).present(self)
+            dialog = PreferencesDialog(self._client, self._shell)
+            dialog.connect("closed", lambda *_args: self._load_preview_setting())
+            dialog.present(self)
+
+    def _load_preview_setting(self) -> None:
+        try:
+            visible = bool(self._client.get_settings().get("show_preview", False))
+        except (ServiceUnavailable, ServiceError):
+            visible = False
+        self._set_preview_visible(visible, save=False)
+
+    def _set_preview_visible(self, visible: bool, *, save: bool) -> None:
+        with self._preview_button.handler_block(self._preview_toggled):
+            self._preview_button.set_active(visible)
+        if visible == self._preview.get_visible():
+            return
+        self._preview.set_visible(visible)
+        self.set_default_size(WINDOW_WIDTH, WINDOW_HEIGHT + (PREVIEW_HEIGHT if visible else 0))
+        self._preview_id = None
+        if visible:
+            self._schedule_preview()
+        if save:
+            try:
+                self._client.set_settings(show_preview=visible)
+            except (ServiceUnavailable, ServiceError) as exc:
+                log.warning("Could not save the preview setting: %s", exc)
 
     def refresh(self, *, keep_selection: bool = True) -> None:
         """Reload the list.
@@ -185,11 +339,21 @@ class PopupWindow(Adw.ApplicationWindow):
             return
 
         self._list.remove_all()
+        self._rows = {}
         now_ms = time.time_ns() // 1_000_000
         for position, entry in enumerate(entries):
-            self._list.append(EntryRow(entry, position, now_ms))
+            row = EntryRow(entry, position, now_ms)
+            self._rows[entry.id] = row
+            self._list.append(row)
+            if entry.kind == "image":
+                self._load_thumbnail(entry.id)
+        if not query:
+            for item_id in self._thumbnails.keys() - self._rows.keys():
+                del self._thumbnails[item_id]
 
         if not entries:
+            self._preview_id = None
+            self._preview.show_message(_("Nothing selected"))
             if query:
                 self._show_status(_("No results"), _("No entry contains the search text."))
             else:
@@ -201,6 +365,63 @@ class PopupWindow(Adw.ApplicationWindow):
         if selected is not None:
             index = next((i for i, e in enumerate(entries) if e.id == selected.id), 0)
         self._select_index(index)
+
+    def _load_thumbnail(self, item_id: int) -> None:
+        if item_id in self._thumbnails:
+            texture = self._thumbnails[item_id]
+            if texture is not None:
+                self._rows[item_id].set_thumbnail(texture)
+            return
+        if item_id in self._pending_thumbnails:
+            return
+        self._pending_thumbnails.add(item_id)
+        self._client.get_thumbnail_async(
+            item_id, lambda png, item_id=item_id: self._on_thumbnail(item_id, png)
+        )
+
+    def _on_thumbnail(self, item_id: int, png: bytes | None) -> None:
+        self._pending_thumbnails.discard(item_id)
+        if png is None:
+            return
+        texture = _texture(png)
+        self._thumbnails[item_id] = texture
+        row = self._rows.get(item_id)
+        if row is not None and texture is not None:
+            row.set_thumbnail(texture)
+
+    def _schedule_preview(self) -> None:
+        if not self._preview.get_visible():
+            return
+        if self._preview_timeout:
+            GLib.source_remove(self._preview_timeout)
+        self._preview_timeout = GLib.timeout_add(PREVIEW_DELAY_MS, self._update_preview)
+
+    def _update_preview(self) -> bool:
+        self._preview_timeout = 0
+        entry = self._selected_entry()
+        if entry is None:
+            return GLib.SOURCE_REMOVE
+        if entry.id == self._preview_id:
+            return GLib.SOURCE_REMOVE
+        self._preview_id = entry.id
+        self._preview_serial += 1
+        serial = self._preview_serial
+        self._client.get_content_async(
+            entry.id,
+            lambda content: self._on_preview_content(serial, entry, content),
+        )
+        return GLib.SOURCE_REMOVE
+
+    def _on_preview_content(self, serial: int, entry: Entry,
+                            content: tuple[str, bytes, str] | None) -> None:
+        if serial != self._preview_serial:
+            return
+        if content is None:
+            self._preview_id = None
+            self._preview.show_message(_("The content is not available."))
+            return
+        text, data, _mime = content
+        self._preview.show_content(entry, text, data)
 
     def _show_status(self, heading: str, description: str) -> None:
         self._status.set_title(heading)
@@ -262,6 +483,8 @@ class PopupWindow(Adw.ApplicationWindow):
             self._move_selection(-10)
         elif control and keyval in _QUICK_PASTE_KEYS:
             self._quick_paste(_QUICK_PASTE_KEYS[keyval] - 1, plain=shift)
+        elif keyval == Gdk.KEY_F3:
+            self._set_preview_visible(not self._preview.get_visible(), save=True)
         elif control and keyval == Gdk.KEY_comma:
             self.open_preferences()
         elif control and keyval in (Gdk.KEY_p, Gdk.KEY_P):

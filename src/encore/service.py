@@ -7,6 +7,10 @@ window and the CLI query and manage the history through the same API.
 ``Add`` returns -1 without storing anything when the content comes from an
 excluded application.
 
+``GetThumbnail`` returns a PNG thumbnail of an image entry, generated on the
+first request and stored with the entry. It returns an empty array for other
+entries and for images that cannot be decoded.
+
 Each entry returned by ``List`` and ``Search`` has the signature ``(xsssbxsxt)``:
 id, kind, preview, mime type, pinned, group id (-1 for none), note,
 last use in milliseconds since the epoch, and size in bytes.
@@ -27,7 +31,7 @@ from gi.repository import Gio, GLib  # noqa: E402
 
 from . import DBUS_ERROR_PREFIX, DBUS_INTERFACE, DBUS_NAME, DBUS_PATH, VERSION
 from .config import Settings, default_db_path
-from .storage import Item, Storage
+from .storage import Item, Kind, Storage
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +73,10 @@ INTERFACE_XML = f"""
       <arg direction="out" name="text" type="s"/>
       <arg direction="out" name="data" type="ay"/>
       <arg direction="out" name="mime" type="s"/>
+    </method>
+    <method name="GetThumbnail">
+      <arg direction="in" name="id" type="x"/>
+      <arg direction="out" name="png" type="ay"/>
     </method>
     <method name="Touch">
       <arg direction="in" name="id" type="x"/>
@@ -127,13 +135,16 @@ INTERFACE_XML = f"""
 </node>
 """
 
-_READ_ONLY = {"Get", "List", "Search", "GetContent", "ListGroups", "GetSettings"}
+_READ_ONLY = {
+    "Get", "List", "Search", "GetContent", "GetThumbnail", "ListGroups", "GetSettings",
+}
 
 SETTING_SIGNATURES = {
     "max_items": "u",
     "max_age_days": "u",
     "max_item_bytes": "u",
     "excluded_apps": "as",
+    "show_preview": "b",
 }
 NOT_STORED = -1
 
@@ -176,6 +187,7 @@ class HistoryService:
             "Search": self._search,
             "Get": self._get,
             "GetContent": self._get_content,
+            "GetThumbnail": self._get_thumbnail,
             "Touch": lambda p: self._bool(self.storage.touch(p[0])),
             "SetPinned": lambda p: self._bool(self.storage.set_pinned(p[0], p[1])),
             "SetNote": lambda p: self._bool(self.storage.set_note(p[0], p[1])),
@@ -288,6 +300,26 @@ class HistoryService:
         if content is None:
             raise InvalidArgs(f"no item with id {item_id}")
         return GLib.Variant("(says)", (content.text, content.data, content.mime))
+
+    def _get_thumbnail(self, params: GLib.Variant) -> GLib.Variant:
+        (item_id,) = params.unpack()
+        item = self.storage.get(item_id)
+        if item is None:
+            raise InvalidArgs(f"no item with id {item_id}")
+        if item.kind != Kind.IMAGE:
+            return GLib.Variant("(ay)", (b"",))
+        thumbnail = self.storage.get_thumbnail(item_id)
+        if thumbnail is None:
+            from .thumbnails import make_thumbnail
+
+            content = self.storage.get_content(item_id)
+            try:
+                thumbnail = make_thumbnail(content.data)
+            except ValueError as exc:
+                log.warning("No thumbnail for item %d: %s", item_id, exc)
+                thumbnail = b""
+            self.storage.set_thumbnail(item_id, thumbnail)
+        return GLib.Variant("(ay)", (thumbnail,))
 
     def _get_settings(self, _params: GLib.Variant) -> GLib.Variant:
         values = {

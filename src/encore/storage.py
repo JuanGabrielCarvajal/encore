@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _MIN_FTS_TERM = 3
 
@@ -129,6 +129,11 @@ END;
 """
 
 
+_SCHEMA_V2 = """
+ALTER TABLE items ADD COLUMN thumbnail BLOB;
+"""
+
+
 def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -188,10 +193,12 @@ class Storage:
                 f"History database schema v{version} is newer than this version "
                 f"of Encore supports (v{SCHEMA_VERSION})."
             )
-        if version < 1:
-            with self._db:
-                self._db.executescript(_schema_v1())
-                self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        steps = ((1, _schema_v1()), (2, _SCHEMA_V2))
+        for target, script in steps:
+            if version < target:
+                with self._db:
+                    self._db.executescript(script)
+                    self._db.execute(f"PRAGMA user_version = {target}")
 
     def _tick(self) -> int:
         """Return a timestamp strictly greater than any previously issued one,
@@ -259,6 +266,25 @@ class Storage:
         if row is None:
             return None
         return Content(row["text"], bytes(row["data"] or b""), row["mime"])
+
+    def get_thumbnail(self, item_id: int) -> bytes | None:
+        """Return the stored thumbnail of an item.
+
+        The result is None when no thumbnail has been stored yet and empty when
+        one could not be generated.
+        """
+        row = self._db.execute(
+            "SELECT thumbnail FROM items WHERE id = ?", (item_id,)
+        ).fetchone()
+        if row is None or row["thumbnail"] is None:
+            return None
+        return bytes(row["thumbnail"])
+
+    def set_thumbnail(self, item_id: int, thumbnail: bytes) -> bool:
+        """Store the thumbnail of an item; an empty value records a failed attempt."""
+        return self._update(
+            "UPDATE items SET thumbnail = ? WHERE id = ?", (thumbnail, item_id)
+        )
 
     def list(
         self, *, group_id: int | None = None, offset: int = 0, limit: int = 100

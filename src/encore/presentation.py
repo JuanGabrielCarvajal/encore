@@ -43,6 +43,47 @@ def _file_name(uri: str) -> str:
     return PurePosixPath(path).name or path
 
 
+def file_paths(text: str) -> list[str]:
+    """Return the local paths of a newline-separated file URI list.
+
+    URIs that do not refer to local files are returned unchanged.
+    """
+    paths = []
+    for line in text.splitlines():
+        uri = line.strip()
+        if not uri:
+            continue
+        parsed = urlparse(uri)
+        paths.append(unquote(parsed.path) if parsed.scheme == "file" else uri)
+    return paths
+
+
+def details(kind: str, mime: str, size: int, text: str = "", width: int = 0,
+            height: int = 0) -> str:
+    """Describe the full content of an entry for the preview pane.
+
+    Text is described by its length, images by format and dimensions, and file
+    lists by the number of files. The size in bytes is appended in every case.
+    """
+    if kind == "image":
+        subtype = mime.partition("/")[2].upper() or _("unknown format")
+        parts = [_("{format} image").format(format=subtype)]
+        if width and height:
+            parts.append(f"{width} × {height}")
+    elif kind == "files":
+        count = len(file_paths(text))
+        parts = [_("1 file") if count == 1 else _("{count} files").format(count=count)]
+    else:
+        lines = len(text.splitlines()) or 1
+        parts = [
+            _("HTML") if kind == "html" else _("Text"),
+            _("{count} characters").format(count=len(text)),
+            _("1 line") if lines == 1 else _("{count} lines").format(count=lines),
+        ]
+    parts.append(human_size(size))
+    return " · ".join(parts)
+
+
 def title(kind: str, preview: str, mime: str, size: int) -> str:
     """Return a single-line title for an entry.
 

@@ -10,6 +10,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-glib-2.0 dbus gjs
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 dbus gjs
       - name: Run tests
         run: PYTHONPATH=src /usr/bin/python3 -m unittest discover -s tests -v

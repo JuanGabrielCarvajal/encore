@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import gi
@@ -22,6 +24,8 @@ from . import (
 from .service import ITEM_SIGNATURE, NO_GROUP, SETTING_SIGNATURES
 
 _TIMEOUT_MS = 5000
+
+log = logging.getLogger(__name__)
 
 
 class ServiceUnavailable(Exception):
@@ -122,6 +126,45 @@ class Client:
         data = result.get_child_value(1).get_data_as_bytes().get_data()
         mime = result.get_child_value(2).get_string()
         return text, data, mime
+
+    def get_content_async(
+        self, item_id: int, callback: Callable[[tuple[str, bytes, str] | None], None]
+    ) -> None:
+        """Fetch the content of an entry without blocking; None is passed on failure."""
+        self._call_async(
+            "GetContent", GLib.Variant("(x)", (item_id,)), "(says)", callback,
+            lambda r: (
+                r.get_child_value(0).get_string(),
+                r.get_child_value(1).get_data_as_bytes().get_data(),
+                r.get_child_value(2).get_string(),
+            ),
+        )
+
+    def get_thumbnail_async(self, item_id: int, callback: Callable[[bytes | None], None]) -> None:
+        """Fetch the PNG thumbnail of an image entry without blocking.
+
+        The callback receives the PNG data, an empty value when the entry has no
+        thumbnail, or None on failure.
+        """
+        self._call_async(
+            "GetThumbnail", GLib.Variant("(x)", (item_id,)), "(ay)", callback,
+            lambda r: r.get_child_value(0).get_data_as_bytes().get_data(),
+        )
+
+    def _call_async(self, method: str, params: GLib.Variant, reply: str,
+                    callback: Callable, convert: Callable[[GLib.Variant], object]) -> None:
+        def done(connection: Gio.DBusConnection, result: Gio.AsyncResult) -> None:
+            try:
+                value = convert(connection.call_finish(result))
+            except GLib.Error as exc:
+                log.warning("%s failed: %s", method, exc.message)
+                value = None
+            callback(value)
+
+        self._conn.call(
+            DBUS_NAME, DBUS_PATH, DBUS_INTERFACE, method, params,
+            GLib.VariantType(reply), Gio.DBusCallFlags.NONE, _TIMEOUT_MS, None, done,
+        )
 
     def touch(self, item_id: int) -> bool:
         return self._call("Touch", "(x)", (item_id,), "(b)").unpack()[0]

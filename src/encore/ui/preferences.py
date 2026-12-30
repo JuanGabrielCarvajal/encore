@@ -206,6 +206,18 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._shortcut_row.connect("activated", lambda *_args: self._choose_shortcut())
         group.add(self._shortcut_row)
 
+        preview_row = Adw.SwitchRow(
+            title=_("Show preview"),
+            subtitle=_("Displays the full content of the selected entry (F3)"),
+            active=bool((self._settings or {}).get("show_preview", False)),
+            sensitive=self._settings is not None,
+        )
+        preview_row.connect(
+            "notify::active",
+            lambda row, _pspec: self._changes.__setitem__("show_preview", row.get_active()),
+        )
+        group.add(preview_row)
+
         try:
             accelerators = self._shell.get_shortcut()
             self._shortcut_label.set_accelerator(accelerators[0] if accelerators else "")

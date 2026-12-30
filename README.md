@@ -43,9 +43,10 @@ Implemented:
 
 - Quick paste with Ctrl+1 to Ctrl+9.
 - Preferences: keyboard shortcut, history limits and excluded applications.
+- Image thumbnails in the list and a preview pane with the full content of the
+  selected entry.
 
-Planned: image previews, pasting HTML with formatting, group management and
-translations.
+Planned: pasting HTML with formatting, group management and translations.
 
 ## Usage
 
@@ -57,13 +58,20 @@ Press Ctrl+Shift+V to open the popup. Type to filter the history.
 | Enter, or a click | Paste the selected entry |
 | Ctrl+1 to Ctrl+9 | Paste the entry with that number |
 | Shift+Enter | Paste as plain text |
+| F3 | Show or hide the preview pane |
 | Ctrl+P | Pin or unpin the selected entry |
 | Shift+Delete | Delete the selected entry |
 | Ctrl+, | Open the preferences |
 | Escape | Close the popup |
 
-Entries are pasted with Shift+Insert. HTML entries are currently pasted as text. In terminals, where Ctrl+Shift+V is the
-usual paste shortcut, Shift+Insert pastes as well.
+Entries are pasted with Shift+Insert. HTML entries are currently pasted as text.
+In terminals, where Ctrl+Shift+V is the usual paste shortcut, Shift+Insert
+pastes as well.
+
+The preview pane shows the full text of the selected entry, the image at a
+larger size or the paths of the copied files. It is opened with F3 or with the
+button next to the search field, and remains open the next time the popup is
+shown.
 
 The preferences, opened with the button next to the search field, with
 Ctrl+, or with `encore preferences`, set the keyboard shortcut, the history
@@ -71,11 +79,11 @@ limits and the applications whose copied content is not saved.
 
 ## Development
 
-Requirements: Python 3.11 or later, PyGObject and SQLite 3.34 or later with
-FTS5. On Ubuntu:
+Requirements: Python 3.11 or later, PyGObject, GTK 4, libadwaita 1.5 or later,
+GdkPixbuf and SQLite 3.34 or later with FTS5. On Ubuntu:
 
 ```bash
-sudo apt install python3-gi
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0
 ```
 
 Running from the source tree:

@@ -29,6 +29,15 @@ class SettingsTests(unittest.TestCase):
                 settings.update(values)
         self.assertEqual(settings, Settings())
 
+    def test_show_preview_must_be_boolean(self):
+        settings = Settings()
+        settings.update({"show_preview": True})
+        self.assertIs(settings.show_preview, True)
+        with self.assertRaises(ValueError):
+            settings.update({"show_preview": 1})
+        with self.assertRaises(ValueError):
+            settings.update({"max_items": True})
+
     def test_save_and_load(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "settings.json"

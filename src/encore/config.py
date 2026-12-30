@@ -48,12 +48,14 @@ class Settings:
         max_item_bytes: Clipboard contents larger than this are not stored.
         excluded_apps: Desktop file identifiers of applications whose copied
             content is not stored, for example "org.keepassxc.KeePassXC.desktop".
+        show_preview: Whether the popup shows the preview pane.
     """
 
     max_items: int = 500
     max_age_days: int = 30
     max_item_bytes: int = 20 * 1024 * 1024
     excluded_apps: list[str] = field(default_factory=list)
+    show_preview: bool = False
 
     @classmethod
     def load(cls, path: Path | None = None) -> Settings:
@@ -94,6 +96,9 @@ class Settings:
             if expected is int:
                 if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                     raise ValueError(f"{name} must be a non-negative integer")
+            elif expected is bool:
+                if not isinstance(value, bool):
+                    raise ValueError(f"{name} must be a boolean")
             elif not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ValueError(f"{name} must be a list of strings")
             else:
@@ -120,4 +125,5 @@ _FIELD_TYPES: dict[str, type] = {
     "max_age_days": int,
     "max_item_bytes": int,
     "excluded_apps": list,
+    "show_preview": bool,
 }

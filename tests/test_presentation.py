@@ -2,7 +2,15 @@
 import unittest
 from datetime import datetime
 
-from encore.presentation import human_size, icon_name, relative_time, subtitle, title
+from encore.presentation import (
+    details,
+    file_paths,
+    human_size,
+    icon_name,
+    relative_time,
+    subtitle,
+    title,
+)
 
 MINUTE = 60_000
 HOUR = 60 * MINUTE
@@ -34,6 +42,29 @@ class TitleTests(unittest.TestCase):
             title("files", "file:///a/one.txt\nfile:///b/two.png", "text/uri-list", 0),
             "2 files: one.txt, two.png",
         )
+
+
+class PreviewTests(unittest.TestCase):
+    def test_file_paths(self):
+        text = "file:///home/user/My%20Notes.txt\n\nsftp://host/remote.txt\n"
+        self.assertEqual(file_paths(text), ["/home/user/My Notes.txt", "sftp://host/remote.txt"])
+
+    def test_text_details(self):
+        self.assertEqual(details("text", "text/plain", 11, text="hello\nworld"),
+                         "Text · 11 characters · 2 lines · 11 B")
+        self.assertEqual(details("html", "text/html", 2048, text="one"),
+                         "HTML · 3 characters · 1 line · 2.0 KiB")
+
+    def test_image_details(self):
+        self.assertEqual(details("image", "image/png", 2048, width=1920, height=1080),
+                         "PNG image · 1920 × 1080 · 2.0 KiB")
+        self.assertEqual(details("image", "image/jpeg", 10), "JPEG image · 10 B")
+
+    def test_files_details(self):
+        self.assertEqual(details("files", "text/uri-list", 20, text="file:///a"),
+                         "1 file · 20 B")
+        self.assertEqual(details("files", "text/uri-list", 20, text="file:///a\nfile:///b"),
+                         "2 files · 20 B")
 
 
 class FormattingTests(unittest.TestCase):

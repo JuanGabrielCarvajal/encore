@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import sqlite3
 import stat
 import tempfile
 import unittest
 from pathlib import Path
 
-from encore.storage import Kind, Storage
+from encore.storage import SCHEMA_VERSION, Kind, Storage, _schema_v1
 
 DAY_MS = 86_400_000
 
@@ -203,6 +204,25 @@ class GroupTests(StorageTestCase):
             self.db.set_group(item, 123)
 
 
+class ThumbnailTests(StorageTestCase):
+    def test_thumbnail_roundtrip(self):
+        item = self.db.add(Kind.IMAGE, data=b"image", mime="image/png")
+        self.assertIsNone(self.db.get_thumbnail(item))
+        self.assertTrue(self.db.set_thumbnail(item, b"thumb"))
+        self.assertEqual(self.db.get_thumbnail(item), b"thumb")
+        self.assertTrue(self.db.set_thumbnail(item, b""))
+        self.assertEqual(self.db.get_thumbnail(item), b"")
+
+    def test_unknown_item(self):
+        self.assertIsNone(self.db.get_thumbnail(999))
+        self.assertFalse(self.db.set_thumbnail(999, b"thumb"))
+
+    def test_thumbnail_does_not_affect_deduplication(self):
+        item = self.db.add(Kind.IMAGE, data=b"image", mime="image/png")
+        self.db.set_thumbnail(item, b"thumb")
+        self.assertEqual(self.db.add(Kind.IMAGE, data=b"image", mime="image/png"), item)
+
+
 class FileDatabaseTests(unittest.TestCase):
     def test_persists_and_is_private(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -214,6 +234,29 @@ class FileDatabaseTests(unittest.TestCase):
                 self.assertEqual(db.get(item).text, "persisted")
                 newer = db.add(Kind.TEXT, "newer")
                 self.assertEqual(db.list()[0].id, newer)
+
+    def test_migrates_version_1_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.db"
+            conn = sqlite3.connect(path)
+            conn.executescript(_schema_v1())
+            conn.execute(
+                "INSERT INTO items (kind, text, hash, size, created_at, last_used_at)"
+                " VALUES ('text', 'old entry', 'abc', 9, 1, 1)"
+            )
+            conn.execute("PRAGMA user_version = 1")
+            conn.commit()
+            conn.close()
+
+            with Storage(path) as db:
+                (item,) = db.list()
+                self.assertEqual(item.text, "old entry")
+                self.assertIsNone(db.get_thumbnail(item.id))
+                self.assertEqual(db.search("old")[0].id, item.id)
+
+            conn = sqlite3.connect(path)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            conn.close()
 
 
 if __name__ == "__main__":
