@@ -17,7 +17,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from .. import (  # noqa: E402
     APP_ID,
@@ -46,6 +46,7 @@ class EncoreApplication(Adw.Application):
 
     def do_startup(self) -> None:
         Adw.Application.do_startup(self)
+        Gtk.Window.set_default_icon_name(APP_ID)
         self.hold()
         for name, callback in (
             ("toggle", self.toggle_popup),

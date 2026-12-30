@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Encore
+Comment=Search and paste from the clipboard history
+Comment[es]=Busque y pegue desde el historial del portapapeles
+Exec=@bindir@/encore popup
+Icon=io.github.JuanGabrielCarvajal.Encore
+Terminal=false
+Categories=GTK;Utility;
+Keywords=clipboard;history;copy;paste;
+Keywords[es]=portapapeles;historial;copiar;pegar;
+DBusActivatable=true
+StartupNotify=false

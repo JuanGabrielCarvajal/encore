@@ -3,8 +3,8 @@
 #
 # Installs or removes a development build of Encore for the current user:
 # an "encore" launcher that runs the source tree, the D-Bus activation files
-# of the history service and the popup application, and the GNOME Shell
-# extension. Running Encore processes are stopped so that the new code is used.
+# of the history service and the popup application, the desktop entry and
+# icon, and the GNOME Shell extension. Running Encore processes are stopped so that the new code is used.
 #
 # Usage: tools/dev-install.sh [install|uninstall]
 
@@ -18,9 +18,17 @@ UUID="encore@juangabrielcarvajal.github.io"
 LAUNCHER="$BIN_DIR/encore"
 DBUS_DIR="$DATA_DIR/dbus-1/services"
 DBUS_FILES=("$APP_ID.service" "$APP_ID.Service.service")
+DESKTOP_FILE="$DATA_DIR/applications/$APP_ID.desktop"
+ICON_DIR="$DATA_DIR/icons/hicolor"
+ICON_FILE="scalable/apps/$APP_ID.svg"
 
 stop_running() {
     pkill -f "python3 -m encore (daemon|popup)" 2> /dev/null || true
+}
+
+refresh_desktop() {
+    update-desktop-database "$DATA_DIR/applications" 2> /dev/null || true
+    gtk-update-icon-cache --quiet --ignore-theme-index "$ICON_DIR" 2> /dev/null || true
 }
 
 reload_dbus() {
@@ -57,6 +65,11 @@ EOF
     done
     reload_dbus
 
+    mkdir -p "$(dirname "$DESKTOP_FILE")" "$(dirname "$ICON_DIR/$ICON_FILE")"
+    sed "s|@bindir@|$BIN_DIR|g" "$ROOT/data/$APP_ID.desktop.in" > "$DESKTOP_FILE"
+    command install -m 644 "$ROOT/data/icons/hicolor/$ICON_FILE" "$ICON_DIR/$ICON_FILE"
+    refresh_desktop
+
     local tmp
     tmp="$(mktemp -d)"
     gnome-extensions pack "$ROOT/extension" --extra-source=clipboard.js --force --out-dir="$tmp"
@@ -70,6 +83,8 @@ EOF
     for file in "${DBUS_FILES[@]}"; do
         echo "  D-Bus      $DBUS_DIR/$file"
     done
+    echo "  desktop    $DESKTOP_FILE"
+    echo "  icon       $ICON_DIR/$ICON_FILE"
     echo "  extension  $UUID"
     echo
     echo "Log out and log back in to load the extension, then verify with:"
@@ -86,6 +101,8 @@ uninstall() {
         rm -f "$DBUS_DIR/$file"
     done
     reload_dbus
+    rm -f "$DESKTOP_FILE" "$ICON_DIR/$ICON_FILE"
+    refresh_desktop
     echo "Removed the development build. The history database was kept."
 }
 
