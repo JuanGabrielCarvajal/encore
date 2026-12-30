@@ -14,23 +14,39 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from .. import APP_NAME, _  # noqa: E402
-from ..client import Client, Entry, ServiceError, ServiceUnavailable  # noqa: E402
+from ..client import Client, Entry, ServiceError, ServiceUnavailable, ShellClient  # noqa: E402
 from ..presentation import icon_name, subtitle, title  # noqa: E402
+from .preferences import PreferencesDialog  # noqa: E402
 
 LIST_LIMIT = 200
+QUICK_PASTE_COUNT = 9
+
+_QUICK_PASTE_KEYS = {
+    **{getattr(Gdk, f"KEY_{n}"): n for n in range(1, QUICK_PASTE_COUNT + 1)},
+    **{getattr(Gdk, f"KEY_KP_{n}"): n for n in range(1, QUICK_PASTE_COUNT + 1)},
+}
 
 _KEY_HINT = _(
-    "Enter: paste · Shift+Enter: paste as plain text · "
-    "Ctrl+P: pin · Shift+Delete: delete · Esc: close"
+    "Enter: paste · Ctrl+1–9: paste entry by number · Shift+Enter: paste as plain text · "
+    "Ctrl+P: pin · Shift+Delete: delete · Ctrl+,: preferences · Esc: close"
 )
 
 
 class EntryRow(Gtk.ListBoxRow):
-    """List row showing one history entry."""
+    """List row showing one history entry.
 
-    def __init__(self, entry: Entry, now_ms: int) -> None:
+    The first rows show the number used to paste them with Ctrl and a digit.
+    """
+
+    def __init__(self, entry: Entry, position: int, now_ms: int) -> None:
         super().__init__()
         self.entry = entry
+
+        number = Gtk.Label(
+            label=str(position + 1) if position < QUICK_PASTE_COUNT else "",
+            width_chars=1,
+            css_classes=["dim-label", "numeric"],
+        )
 
         icon = Gtk.Image.new_from_icon_name(icon_name(entry.kind))
         icon.add_css_class("dim-label")
@@ -53,6 +69,7 @@ class EntryRow(Gtk.ListBoxRow):
         text.append(detail)
 
         box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+        box.append(number)
         box.append(icon)
         box.append(text)
         if entry.pinned:
@@ -70,7 +87,7 @@ class PopupWindow(Adw.ApplicationWindow):
     whether it is to be pasted as plain text, after the window has been hidden.
     """
 
-    def __init__(self, application: Adw.Application, client: Client,
+    def __init__(self, application: Adw.Application, client: Client, shell: ShellClient,
                  on_paste: Callable[[int, bool], None]) -> None:
         super().__init__(
             application=application,
@@ -80,6 +97,7 @@ class PopupWindow(Adw.ApplicationWindow):
             hide_on_close=True,
         )
         self._client = client
+        self._shell = shell
         self._on_paste = on_paste
         self._was_active = False
 
@@ -115,8 +133,17 @@ class PopupWindow(Adw.ApplicationWindow):
             margin_end=12,
         )
 
-        search_bar = Gtk.Box(margin_top=12, margin_bottom=6, margin_start=12, margin_end=12)
+        preferences = Gtk.Button(
+            icon_name="emblem-system-symbolic",
+            tooltip_text=_("Preferences"),
+            css_classes=["flat"],
+        )
+        preferences.connect("clicked", lambda *_args: self.open_preferences())
+
+        search_bar = Gtk.Box(spacing=6, margin_top=12, margin_bottom=6, margin_start=12,
+                             margin_end=12)
         search_bar.append(self._search)
+        search_bar.append(preferences)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.append(search_bar)
@@ -135,6 +162,11 @@ class PopupWindow(Adw.ApplicationWindow):
         self.refresh()
         self._search.grab_focus()
 
+    def open_preferences(self) -> None:
+        """Show the preferences dialog over the popup."""
+        if self.get_visible_dialog() is None:
+            PreferencesDialog(self._client, self._shell).present(self)
+
     def refresh(self) -> None:
         """Reload the list, keeping the selected entry selected when possible."""
         selected = self._selected_entry()
@@ -150,8 +182,8 @@ class PopupWindow(Adw.ApplicationWindow):
 
         self._list.remove_all()
         now_ms = time.time_ns() // 1_000_000
-        for entry in entries:
-            self._list.append(EntryRow(entry, now_ms))
+        for position, entry in enumerate(entries):
+            self._list.append(EntryRow(entry, position, now_ms))
 
         if not entries:
             if query:
@@ -207,6 +239,8 @@ class PopupWindow(Adw.ApplicationWindow):
         self._select_index(current + delta)
 
     def _on_key_pressed(self, _controller, keyval, _keycode, state) -> bool:
+        if self.get_visible_dialog() is not None:
+            return False
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         control = bool(state & Gdk.ModifierType.CONTROL_MASK)
 
@@ -222,6 +256,10 @@ class PopupWindow(Adw.ApplicationWindow):
             self._move_selection(10)
         elif keyval in (Gdk.KEY_Page_Up, Gdk.KEY_KP_Page_Up):
             self._move_selection(-10)
+        elif control and keyval in _QUICK_PASTE_KEYS:
+            self._quick_paste(_QUICK_PASTE_KEYS[keyval] - 1, plain=shift)
+        elif control and keyval == Gdk.KEY_comma:
+            self.open_preferences()
         elif control and keyval in (Gdk.KEY_p, Gdk.KEY_P):
             self._toggle_pin()
         elif shift and keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
@@ -249,6 +287,12 @@ class PopupWindow(Adw.ApplicationWindow):
         self._was_active = False
         self.set_visible(False)
         self._on_paste(entry.id, plain)
+
+    def _quick_paste(self, index: int, *, plain: bool) -> None:
+        if self._list.get_row_at_index(index) is None:
+            return
+        self._select_index(index)
+        self._paste_selected(plain=plain)
 
     def _toggle_pin(self) -> None:
         entry = self._selected_entry()

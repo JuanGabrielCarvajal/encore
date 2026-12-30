@@ -11,8 +11,15 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-from . import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH
-from .service import ITEM_SIGNATURE, NO_GROUP
+from . import (
+    DBUS_INTERFACE,
+    DBUS_NAME,
+    DBUS_PATH,
+    SHELL_DBUS_INTERFACE,
+    SHELL_DBUS_NAME,
+    SHELL_DBUS_PATH,
+)
+from .service import ITEM_SIGNATURE, NO_GROUP, SETTING_SIGNATURES
 
 _TIMEOUT_MS = 5000
 
@@ -135,6 +142,20 @@ class Client:
     def clear(self, keep_pinned: bool = True) -> int:
         return self._call("Clear", "(b)", (keep_pinned,), "(u)").unpack()[0]
 
+    def get_settings(self) -> dict[str, object]:
+        return dict(self._call("GetSettings", None, (), "(a{sv})").unpack()[0])
+
+    def set_settings(self, **values: object) -> None:
+        """Change settings, for example ``set_settings(max_items=100)``."""
+        try:
+            variants = {
+                name: GLib.Variant(SETTING_SIGNATURES[name], value)
+                for name, value in values.items()
+            }
+        except (KeyError, TypeError, OverflowError) as exc:
+            raise ServiceError(f"invalid setting: {exc}") from exc
+        self._call("SetSettings", "(a{sv})", (variants,), "()")
+
     def list_groups(self) -> list[tuple[int, str]]:
         return list(self._call("ListGroups", None, (), "(a(xs))").unpack()[0])
 
@@ -155,3 +176,41 @@ class Client:
             _TIMEOUT_MS, None,
         )
         return result.unpack()[0]
+
+
+class ShellClient:
+    """Blocking client for the D-Bus object exported by the GNOME Shell extension.
+
+    The extension is never auto-started; ``ServiceUnavailable`` is raised when
+    it is not enabled.
+    """
+
+    def __init__(self, connection: Gio.DBusConnection | None = None) -> None:
+        try:
+            self._conn = connection or Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error as exc:
+            raise ServiceUnavailable(exc.message) from exc
+
+    def _call(self, method: str, signature: str | None, args: tuple, reply: str):
+        params = GLib.Variant(signature, args) if signature else None
+        try:
+            return self._conn.call_sync(
+                SHELL_DBUS_NAME, SHELL_DBUS_PATH, SHELL_DBUS_INTERFACE, method, params,
+                GLib.VariantType(reply), Gio.DBusCallFlags.NO_AUTO_START,
+                _TIMEOUT_MS, None,
+            )
+        except GLib.Error as exc:
+            raise ServiceUnavailable(
+                Gio.DBusError.strip_remote_error(exc) or exc.message
+            ) from exc
+
+    def get_shortcut(self) -> list[str]:
+        """Return the accelerators that open the popup."""
+        return list(self._call("GetShortcut", None, (), "(as)").unpack()[0])
+
+    def set_shortcut(self, accelerators: list[str]) -> None:
+        self._call("SetShortcut", "(as)", (accelerators,), "()")
+
+    def suspend_shortcut(self, suspended: bool) -> None:
+        """Disable the popup shortcut while a new one is being recorded."""
+        self._call("SuspendShortcut", "(b)", (suspended,), "()")

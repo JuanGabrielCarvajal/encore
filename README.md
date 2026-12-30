@@ -41,8 +41,11 @@ Implemented:
 - Popup window opened with Ctrl+Shift+V, with incremental search, keyboard
   navigation and paste into the previously focused application.
 
-Planned: quick paste shortcuts, image previews, group management, excluded
-applications and a preferences window.
+- Quick paste with Ctrl+1 to Ctrl+9.
+- Preferences: keyboard shortcut, history limits and excluded applications.
+
+Planned: image previews, pasting HTML with formatting, group management and
+translations.
 
 ## Usage
 
@@ -52,21 +55,19 @@ Press Ctrl+Shift+V to open the popup. Type to filter the history.
 |---|---|
 | Up, Down, Page Up, Page Down | Select an entry |
 | Enter, or a click | Paste the selected entry |
+| Ctrl+1 to Ctrl+9 | Paste the entry with that number |
 | Shift+Enter | Paste as plain text |
 | Ctrl+P | Pin or unpin the selected entry |
 | Shift+Delete | Delete the selected entry |
+| Ctrl+, | Open the preferences |
 | Escape | Close the popup |
 
 Entries are pasted with Shift+Insert. HTML entries are currently pasted as text. In terminals, where Ctrl+Shift+V is the
 usual paste shortcut, Shift+Insert pastes as well.
 
-Until the preferences window is available, the shortcut can be changed from
-a terminal, for example to Super+V:
-
-```bash
-gsettings --schemadir ~/.local/share/gnome-shell/extensions/encore@juangabrielcarvajal.github.io/schemas \
-    set org.gnome.shell.extensions.encore toggle-popup "['<Super>v']"
-```
+The preferences, opened with the button next to the search field, with
+Ctrl+, or with `encore preferences`, set the keyboard shortcut, the history
+limits and the applications whose copied content is not saved.
 
 ## Development
 

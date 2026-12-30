@@ -23,22 +23,20 @@ historial.
 |---|---|
 | Flechas, Re Pág, Av Pág | Seleccionar un elemento |
 | Intro, o un clic | Pegar el elemento seleccionado |
+| Ctrl+1 a Ctrl+9 | Pegar el elemento con ese número |
 | Mayús+Intro | Pegar como texto sin formato |
 | Ctrl+P | Fijar o soltar el elemento seleccionado |
 | Mayús+Supr | Eliminar el elemento seleccionado |
+| Ctrl+, | Abrir las preferencias |
 | Esc | Cerrar la ventana |
 
 Los elementos se pegan con Mayús+Insert. Por ahora, los elementos HTML se pegan
 como texto. En las terminales, donde Ctrl+Shift+V
 es el atajo habitual para pegar, Mayús+Insert también pega.
 
-Mientras no exista la ventana de preferencias, el atajo puede cambiarse desde
-una terminal, por ejemplo a Super+V:
-
-```bash
-gsettings --schemadir ~/.local/share/gnome-shell/extensions/encore@juangabrielcarvajal.github.io/schemas \
-    set org.gnome.shell.extensions.encore toggle-popup "['<Super>v']"
-```
+Las preferencias, que se abren con el botón junto al campo de búsqueda, con
+Ctrl+, o con `encore preferences`, permiten configurar el atajo de teclado, los
+límites del historial y las aplicaciones cuyo contenido copiado no se guarda.
 
 ## Desarrollo
 

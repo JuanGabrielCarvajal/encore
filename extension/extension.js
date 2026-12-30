@@ -20,6 +20,7 @@ const HISTORY_INTERFACE = `${APP_ID}.History`;
 const SHELL_PATH = '/io/github/JuanGabrielCarvajal/Encore/Shell';
 const SHORTCUT_KEY = 'toggle-popup';
 const PASTE_DELAY_MS = 120;
+const SHORTCUT_SUSPEND_LIMIT_S = 60;
 
 const SHELL_INTERFACE_XML = `
 <node>
@@ -27,6 +28,15 @@ const SHELL_INTERFACE_XML = `
     <method name="Paste">
       <arg direction="in" name="id" type="x"/>
       <arg direction="in" name="plain" type="b"/>
+    </method>
+    <method name="GetShortcut">
+      <arg direction="out" name="accelerators" type="as"/>
+    </method>
+    <method name="SetShortcut">
+      <arg direction="in" name="accelerators" type="as"/>
+    </method>
+    <method name="SuspendShortcut">
+      <arg direction="in" name="suspended" type="b"/>
     </method>
   </interface>
 </node>`;
@@ -53,6 +63,8 @@ export default class EncoreExtension extends Extension {
         this._previousWindowUnmanagedId = 0;
         this._pasteTimeoutId = 0;
         this._settingClipboard = false;
+        this._shortcutBound = false;
+        this._resumeShortcutId = 0;
 
         this._selection = global.display.get_selection();
         this._ownerChangedId = this._selection.connect('owner-changed', (_selection, type) => {
@@ -63,8 +75,7 @@ export default class EncoreExtension extends Extension {
         this._windowCreatedId = global.display.connect('window-created',
             (_display, window) => this._onWindowCreated(window));
 
-        Main.wm.addKeybinding(SHORTCUT_KEY, this._settings, Meta.KeyBindingFlags.NONE,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._togglePopup());
+        this._bindShortcut();
 
         const seat = Clutter.get_default_backend().get_default_seat();
         this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
@@ -73,6 +84,9 @@ export default class EncoreExtension extends Extension {
             Paste: (id, plain) => {
                 this._paste(id, plain).catch(error => this._reportError(error));
             },
+            GetShortcut: () => this._settings.get_strv(SHORTCUT_KEY),
+            SetShortcut: accelerators => this._setShortcut(accelerators),
+            SuspendShortcut: suspended => this._suspendShortcut(suspended),
         });
         this._dbusObject.export(Gio.DBus.session, SHELL_PATH);
     }
@@ -81,7 +95,10 @@ export default class EncoreExtension extends Extension {
         this._dbusObject?.unexport();
         this._dbusObject = null;
 
-        Main.wm.removeKeybinding(SHORTCUT_KEY);
+        if (this._resumeShortcutId)
+            GLib.source_remove(this._resumeShortcutId);
+        this._resumeShortcutId = 0;
+        this._unbindShortcut();
 
         if (this._windowCreatedId)
             global.display.disconnect(this._windowCreatedId);
@@ -103,6 +120,59 @@ export default class EncoreExtension extends Extension {
         this._cancellable = null;
         this._clipboard = null;
         this._settings = null;
+    }
+
+    _bindShortcut() {
+        if (this._shortcutBound)
+            return;
+        Main.wm.addKeybinding(SHORTCUT_KEY, this._settings, Meta.KeyBindingFlags.NONE,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._togglePopup());
+        this._shortcutBound = true;
+    }
+
+    _unbindShortcut() {
+        if (!this._shortcutBound)
+            return;
+        Main.wm.removeKeybinding(SHORTCUT_KEY);
+        this._shortcutBound = false;
+    }
+
+    /**
+     * Store new accelerators for the popup shortcut and apply them.
+     *
+     * @param {string[]} accelerators
+     */
+    _setShortcut(accelerators) {
+        this._settings.set_strv(SHORTCUT_KEY, accelerators);
+        if (this._shortcutBound) {
+            this._unbindShortcut();
+            this._bindShortcut();
+        }
+    }
+
+    /**
+     * Disable the popup shortcut while the preferences record a new one, so
+     * that pressing the current shortcut does not close the popup. The
+     * shortcut is restored automatically after a time limit in case the
+     * preferences never resume it.
+     *
+     * @param {boolean} suspended
+     */
+    _suspendShortcut(suspended) {
+        if (this._resumeShortcutId) {
+            GLib.source_remove(this._resumeShortcutId);
+            this._resumeShortcutId = 0;
+        }
+        if (!suspended) {
+            this._bindShortcut();
+            return;
+        }
+        this._unbindShortcut();
+        this._resumeShortcutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, SHORTCUT_SUSPEND_LIMIT_S, () => {
+            this._resumeShortcutId = 0;
+            this._bindShortcut();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /**

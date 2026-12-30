@@ -4,6 +4,9 @@
 The GNOME Shell extension feeds clipboard changes into ``Add``; the popup
 window and the CLI query and manage the history through the same API.
 
+``Add`` returns -1 without storing anything when the content comes from an
+excluded application.
+
 Each entry returned by ``List`` and ``Search`` has the signature ``(xsssbxsxt)``:
 id, kind, preview, mime type, pinned, group id (-1 for none), note,
 last use in milliseconds since the epoch, and size in bytes.
@@ -95,6 +98,13 @@ INTERFACE_XML = f"""
       <arg direction="out" name="deleted" type="u"/>
     </method>
 
+    <method name="GetSettings">
+      <arg direction="out" name="settings" type="a{{sv}}"/>
+    </method>
+    <method name="SetSettings">
+      <arg direction="in" name="settings" type="a{{sv}}"/>
+    </method>
+
     <method name="ListGroups">
       <arg direction="out" name="groups" type="a(xs)"/>
     </method>
@@ -117,7 +127,15 @@ INTERFACE_XML = f"""
 </node>
 """
 
-_READ_ONLY = {"Get", "List", "Search", "GetContent", "ListGroups"}
+_READ_ONLY = {"Get", "List", "Search", "GetContent", "ListGroups", "GetSettings"}
+
+SETTING_SIGNATURES = {
+    "max_items": "u",
+    "max_age_days": "u",
+    "max_item_bytes": "u",
+    "excluded_apps": "as",
+}
+NOT_STORED = -1
 
 
 class InvalidArgs(Exception):
@@ -145,9 +163,12 @@ def _group_arg(group_id: int) -> int | None:
 class HistoryService:
     """Exports a Storage on D-Bus and emits ``Changed`` after every modification."""
 
-    def __init__(self, storage: Storage, settings: Settings) -> None:
+    def __init__(
+        self, storage: Storage, settings: Settings, settings_file: Path | None = None
+    ) -> None:
         self.storage = storage
         self.settings = settings
+        self.settings_file = settings_file
         self._connection: Gio.DBusConnection | None = None
         self._handlers: dict[str, Callable[[GLib.Variant], GLib.Variant]] = {
             "Add": self._add,
@@ -165,6 +186,8 @@ class HistoryService:
             "Clear": lambda p: GLib.Variant(
                 "(u)", (self.storage.clear(keep_pinned=p[0]),)
             ),
+            "GetSettings": self._get_settings,
+            "SetSettings": self._set_settings,
             "ListGroups": self._list_groups,
             "CreateGroup": lambda p: GLib.Variant(
                 "(x)", (self.storage.create_group(p[0]),)
@@ -228,6 +251,8 @@ class HistoryService:
         data = params.get_child_value(2).get_data_as_bytes().get_data()
         mime = params.get_child_value(3).get_string()
         source_app = params.get_child_value(4).get_string()
+        if source_app and source_app in self.settings.excluded_apps:
+            return GLib.Variant("(x)", (NOT_STORED,))
         try:
             item_id = self.storage.add(kind, text, data, mime, source_app)
         except ValueError as exc:
@@ -263,6 +288,24 @@ class HistoryService:
         if content is None:
             raise InvalidArgs(f"no item with id {item_id}")
         return GLib.Variant("(says)", (content.text, content.data, content.mime))
+
+    def _get_settings(self, _params: GLib.Variant) -> GLib.Variant:
+        values = {
+            name: GLib.Variant(SETTING_SIGNATURES[name], value)
+            for name, value in self.settings.to_dict().items()
+        }
+        return GLib.Variant("(a{sv})", (values,))
+
+    def _set_settings(self, params: GLib.Variant) -> GLib.Variant:
+        (values,) = params.unpack()
+        self.settings.update(values)
+        self.settings.save(self.settings_file)
+        self.storage.max_item_bytes = self.settings.max_item_bytes
+        self.storage.prune(
+            max_items=self.settings.max_items,
+            max_age_days=self.settings.max_age_days,
+        )
+        return None
 
     def _list_groups(self, _params: GLib.Variant) -> GLib.Variant:
         groups = [(g.id, g.name) for g in self.storage.list_groups()]

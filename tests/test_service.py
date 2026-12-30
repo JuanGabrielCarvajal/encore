@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """End-to-end tests: run `encore daemon` on a private D-Bus session bus."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -124,6 +125,39 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([e.id for e in self.client.list(group_id=g)], [item])
         self.assertIn((g, "Snippets"), self.client.list_groups())
         self.assertTrue(self.client.delete_group(g))
+
+    def test_settings_roundtrip_and_excluded_apps(self):
+        original = self.client.get_settings()
+        self.assertEqual(original["max_items"], 500)
+        try:
+            self.client.set_settings(excluded_apps=["org.example.Secret.desktop"], max_items=50)
+            self.assertEqual(self.client.get_settings()["max_items"], 50)
+            saved = json.loads((Path(self.tmp.name) / "encore" / "settings.json").read_text())
+            self.assertEqual(saved["excluded_apps"], ["org.example.Secret.desktop"])
+
+            self.assertEqual(
+                self.client.add("text", "secret", b"", "text/plain", "org.example.Secret.desktop"),
+                -1,
+            )
+            self.assertEqual(self.client.search("secret"), [])
+            self.assertGreater(self.client.add("text", "public", b"", "text/plain", "other.desktop"), 0)
+        finally:
+            self.client.set_settings(excluded_apps=[], max_items=original["max_items"])
+
+    def test_set_settings_rejects_invalid_values(self):
+        with self.assertRaises(ServiceError):
+            self.client.set_settings(unknown=1)
+        with self.assertRaises(ServiceError):
+            self.client.set_settings(max_items=-5)
+
+    def test_lower_limit_prunes_immediately(self):
+        for n in range(5):
+            self.client.add_text(f"entry {n}")
+        try:
+            self.client.set_settings(max_items=2)
+            self.assertEqual(len(self.client.list()), 2)
+        finally:
+            self.client.set_settings(max_items=500)
 
     def test_invalid_args_report_errors(self):
         with self.assertRaises(ServiceError):

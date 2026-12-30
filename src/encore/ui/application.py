@@ -28,14 +28,15 @@ from .. import (  # noqa: E402
     SHELL_DBUS_NAME,
     SHELL_DBUS_PATH,
 )
-from ..client import Client  # noqa: E402
+from ..client import Client, ShellClient  # noqa: E402
 from .window import PopupWindow  # noqa: E402
 
 log = logging.getLogger(__name__)
 
 
 class EncoreApplication(Adw.Application):
-    """Resident application providing the ``toggle``, ``show`` and ``quit`` actions."""
+    """Resident application providing the ``toggle``, ``show``, ``preferences``
+    and ``quit`` actions."""
 
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
@@ -49,6 +50,7 @@ class EncoreApplication(Adw.Application):
         for name, callback in (
             ("toggle", self.toggle_popup),
             ("show", self.show_popup),
+            ("preferences", self.show_preferences),
             ("quit", self.quit),
         ):
             action = Gio.SimpleAction.new(name, None)
@@ -74,7 +76,9 @@ class EncoreApplication(Adw.Application):
         if self._window is None:
             connection = self.get_dbus_connection()
             self._client = Client(connection)
-            self._window = PopupWindow(self, self._client, self._request_paste)
+            self._window = PopupWindow(
+                self, self._client, ShellClient(connection), self._request_paste,
+            )
             if connection is not None:
                 self._changed_subscription = connection.signal_subscribe(
                     DBUS_NAME, DBUS_INTERFACE, "Changed", DBUS_PATH, None,
@@ -87,6 +91,11 @@ class EncoreApplication(Adw.Application):
         window = self._ensure_window()
         window.prepare()
         window.present()
+
+    def show_preferences(self) -> None:
+        """Present the popup with the preferences dialog open."""
+        self.show_popup()
+        self._window.open_preferences()
 
     def toggle_popup(self) -> None:
         """Hide the popup if it is visible, otherwise show it."""

@@ -33,6 +33,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help=_("run the popup window application (accepts GApplication options)"),
     )
 
+    sub.add_parser("preferences", help=_("open the preferences"))
+
     p = sub.add_parser("add", help=_("add text to the history (reads stdin if omitted)"))
     p.add_argument("text", nargs="?")
 
@@ -97,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
 
         return run(args.db)
 
+    if args.command == "preferences":
+        return _open_preferences()
+
     from .client import Client, ServiceError, ServiceUnavailable
 
     try:
@@ -108,6 +113,27 @@ def main(argv: list[str] | None = None) -> int:
     except ServiceError as exc:
         print(_("Error: {}").format(exc), file=sys.stderr)
         return 1
+
+
+def _open_preferences() -> int:
+    """Activate the ``preferences`` action of the popup application over D-Bus."""
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    from . import APP_ID
+
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            APP_ID, "/" + APP_ID.replace(".", "/"), "org.freedesktop.Application",
+            "ActivateAction", GLib.Variant("(sava{sv})", ("preferences", [], {})),
+            None, Gio.DBusCallFlags.NONE, 10_000, None,
+        )
+    except GLib.Error as exc:
+        print(_("Could not open the preferences: {}").format(exc.message), file=sys.stderr)
+        return 1
+    return 0
 
 
 def _run_client_command(client, args) -> int:

@@ -32,7 +32,7 @@ D-Bus names:
 | Phase 1: History service | Done |
 | Phase 2: Clipboard capture | Done |
 | Phase 3: Popup window (first usable release) | Done |
-| Phase 4: Feature completion | Planned for 1.0 |
+| Phase 4: Feature completion | In progress |
 | Phase 5: Distribution | Planned for 1.0 |
 | Later | Not scheduled |
 
@@ -60,7 +60,7 @@ D-Bus names:
 - Capture of text, HTML, images and file lists. Implemented.
 - Content marked as sensitive by password managers is not captured. Implemented.
 - On-demand start of the service through D-Bus activation. Implemented.
-- Excluded applications and a pause option. Deferred to 1.0.
+- Excluded applications: implemented in phase 4. Pause option: deferred.
 
 ### Phase 3: Popup window (done)
 
@@ -81,16 +81,16 @@ D-Bus names:
 - Start with the user session and restart after failures (systemd user service).
   Deferred to packaging in phase 5.
 
-### Phase 4: Feature completion
+### Phase 4: Feature completion (in progress)
 
 - Paste HTML entries with their formatting, through a clipboard source in the
   extension that offers several formats.
 - Image thumbnails and a preview pane.
 - Group management, entry editing and notes in the user interface.
-- Quick paste with Ctrl+1 through Ctrl+9.
+- Quick paste with Ctrl+1 through Ctrl+9, with the numbers shown in the list. Implemented.
 - Text transformations: upper case, lower case, trimming.
-- Preferences window: limits, keyboard shortcut (with a shortcut recorder),
-  excluded applications.
+- Preferences window: keyboard shortcut (with a shortcut recorder), history
+  limits and excluded applications, applied without restarting. Implemented.
 - Translations through gettext, starting with Spanish.
 - Meson build, AppStream metadata, desktop entry and icon.
 
